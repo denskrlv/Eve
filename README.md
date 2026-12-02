@@ -150,9 +150,9 @@ response.run()         # calls set_lights(room="kitchen", on=False)
   Otherwise it raises `EveError`, and nothing runs.
 - **Limits:** Eve reads 1–5 tools per request; arguments are `str`, `int`, `float`, `bool` or an enum of
   strings. Accuracy is highest on tools like the ones Eve trained on (see [Results](#results)).
-- `eve export MODEL --repo user/name` writes an fp16 `model.pt` (~63 MB) and a model card for a
+- `eve export MODEL --repo user/name` writes an fp16 `model.pt` (~70 MB) and a model card for a
   Hub repo, so `Eve.load("user/name")` can download it. `--retriever RETRIEVER` adds
-  `retriever.pt` (~35 MB), which `Eve.load` picks up.
+  `retriever.pt` (~42 MB), which `Eve.load` picks up.
 
 ## Quick start
 
@@ -161,7 +161,7 @@ For training and development. Requires Python 3.12+ and [uv](https://docs.astral
 ```bash
 git clone https://github.com/denskrlv/eve-lm.git && cd eve-lm
 uv sync
-uv run pytest            # about 390 tests, 30 s on a laptop
+uv run pytest            # about 430 tests, 40 s on a laptop
 uv run eve info          # the device, and each preset's parameters per part
 ```
 
@@ -174,13 +174,14 @@ The whole pipeline, from raw text to a calibrated model. Each command writes whe
 | Step | Command |
 |---|---|
 | 1. Tokenizer: 16k byte-level BPE on web text, tool schemas and commands | `uv run eve tokenizer train` |
-| 2. Pretraining corpus: FineWeb-Edu to token ids | `uv run eve corpus encode` |
+| 2. Pretraining corpus: FineWeb-Edu and FineWeb to token ids | `uv run eve corpus encode` |
 | 3. Pretrain with span corruption | `uv run eve run configs/experiments/eve-32m-pretrain.toml` |
 | 4. Task data: hand-written tools, templates, xLAM, MASSIVE | `uv run eve data external && uv run eve data build` |
 | 5. Fine-tune intents, tools and values together | `uv run eve run configs/experiments/eve-32m.toml` |
 | 6. Evaluate | `uv run eve evaluate artifacts/runs/eve-32m` |
 | 7. Fit and save the temperatures | `uv run eve calibrate artifacts/runs/eve-32m --save` |
-| 8. Try it | `uv run eve ask --tools set_lights,play_music "turn off the kitchen lights"` |
+| 8. Optional: the retriever that picks 5 of many registered tools | `uv run eve run configs/experiments/eve-32m-retriever.toml` |
+| 9. Try it | `uv run eve ask --tools set_lights,play_music "turn off the kitchen lights"` |
 
 <details>
 <summary><b>Downloading the data</b></summary>
@@ -353,18 +354,20 @@ eve-lm/
 ├── data/
 │   ├── tools/             # Hand-written tool schemas; heldout/ is never trained on
 │   ├── generation/        # Small talk and unsupported requests for the templates
+│   ├── tokenizer/         # Commands mixed into tokenizer training
 │   └── novel-tools/       # The novel-tools benchmark: made-up tools and their requests
 ├── notebooks/             # Pretraining on Kaggle
 ├── src/eve/
+│   ├── api/               # The Python library: Eve, tool, ToolBox, Response
+│   ├── cli/               # The `eve` command
 │   ├── tokenizer/         # Byte-level BPE
-│   ├── model/             # Attention, blocks, embeddings, the Eve model, checkpoints
+│   ├── model/             # Attention, blocks, embeddings, the Eve model, the retriever, checkpoints
 │   ├── data/              # Corpus, schemas, renderer, task datasets, data generation
-│   ├── tasks/             # Losses, metrics and reports: span corruption, questions, joint
-│   ├── train/             # Training loop, optimizer, callbacks, pretrain and finetune
-│   ├── infer/             # Prediction and value decoding
-│   ├── evaluate.py, calibrate.py
-│   ├── registry.py, experiment.py   # Components and experiment configs
-│   └── cli.py             # The `eve` command
+│   ├── tasks/             # Losses, metrics and reports: span corruption, questions and values, retrieval
+│   ├── train/             # Training loop, optimizers and schedules, callbacks
+│   ├── infer/             # Prediction, value decoding and tool search (BM25, retriever)
+│   ├── evaluate.py, calibrate.py, export.py
+│   └── registry.py, components.py, experiment.py   # Components and experiment configs
 └── tests/
 ```
 
@@ -373,7 +376,7 @@ eve-lm/
 ## Acknowledgements
 
 - Sebastian Raschka, [*Build a Large Language Model (From Scratch)*](https://www.manning.com/books/build-a-large-language-model-from-scratch), a reference for the from-scratch implementation.
-- [FineWeb-Edu](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu), [MASSIVE](https://github.com/alexa/massive) and [xLAM function-calling 60k](https://huggingface.co/datasets/Salesforce/xlam-function-calling-60k) for the data.
+- [FineWeb-Edu](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu), [FineWeb](https://huggingface.co/datasets/HuggingFaceFW/fineweb), [MASSIVE](https://github.com/alexa/massive) and [xLAM function-calling 60k](https://huggingface.co/datasets/Salesforce/xlam-function-calling-60k) for the data.
 
 ## Citation
 
